@@ -20,12 +20,11 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png" type="image/png">
-<link rel="preload" href="art/first.webp" as="image" type="image/webp">
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="page.css">
-<script src="flowers.js" defer></script>
-<script src="core.js" defer></script>
-<script src="page.js" defer></script>
+<link rel="stylesheet" href="page.css?v=2">
+<script src="flowers.js?v=2" defer></script>
+<script src="core.js?v=2" defer></script>
+<script src="page.js?v=2" defer></script>
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
@@ -39,9 +38,12 @@
     <p id="note" dir="auto"></p>
     <p id="signed"></p>
   </article>
-  <a id="reply" href="https://play.google.com/store/apps/details?id=com.manextapps.bouquet" rel="noopener noreferrer">Send one back
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
-  <button id="again" type="button">See it again</button>
+  <div id="back">
+    <p id="other" hidden></p>
+    <a id="reply" href="https://play.google.com/store/apps/details?id=com.manextapps.bouquet" rel="noopener noreferrer"><span id="reply-text">Send one back</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
+    <button id="again" type="button">See it again</button>
+  </div>
 </main>
 <main id="sorry" hidden>
   <div id="lone" aria-hidden="true"></div>

@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const PREVIEW = navigator.userAgent.includes("BouquetPreview");
-  const PETAL = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 5 };
+  const petalOf = s => FLOWERS[s.flower].petal, isBloom = s => FLOWERS[s.flower].type === 0;
   const canvas = $("scene");
   let gift = null;
 
@@ -132,9 +132,13 @@
   const over = (t, k) => 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2;
   const mix = (a, b, t) => a + (b - a) * t;
 
+  // Opening scenes: 0 petals, 1 hearts, 2 butterflies, 3 snow, 4 stars. Kinds from 10 up are places on bits.webp.
+  const SIZE = [9, 10, 9, 7, 6], FALL = [112, 96, 112, 58, 46], HEARTS = [10, 11], SNOW = 14, STAR = 15;
+
   class Scene {
     constructor(bouquet) {
-      this.b = bouquet; this.images = {}; this.petals = []; this.t0 = 0; this.raf = 0; this.touch = null; this.wake = 0;
+      this.b = bouquet; this.wrap = WRAPS[bouquet.wrap]; this.bow = bouquet.wrap === 1 ? null : RIBBONS[bouquet.ribbon];
+      this.images = {}; this.small = {}; this.petals = []; this.t0 = 0; this.raf = 0; this.touch = null; this.wake = 0;
       const n = bouquet.stems.length;
       this.stems = bouquet.stems.map((s, i) => ({
         s, i, lean: leanOf(s.x, s.y), reach: Math.hypot(s.x - SPACE.tieX, s.y - SPACE.tieY),
@@ -153,29 +157,26 @@
       canvas.addEventListener("webglcontextrestored", () => { this.painter = glPainter() || flatPainter(); this.kick(); });
     }
 
-    // The picture of a part: the sharp one once it is here, its place on the small sheet until then.
-    source(key) {
-      const img = this.images[key];
-      if (img) return { img, uv: [0, 0, 1, 1] };
-      const [x, y, w, h] = SHEET.at[key];
-      return { img: this.images.first, uv: [x / SHEET.w, y / SHEET.h, w / SHEET.w, h / SHEET.h] };
-    }
+    // The picture of a part: the sharp one once it is here, a small one until then.
+    source(key) { return { img: this.images[key] || this.small[key], uv: [0, 0, 1, 1] }; }
 
+    // Only the pictures this bouquet needs. The small ones open the show, the sharp ones follow.
     async load() {
-      const keys = [...new Set(this.b.stems.map(s => FLOWERS[s.flower].key)), "wrap1_back", "wrap1_front"];
-      const sharp = () => Promise.all([...keys, "petals"].map(k => picture(`art/${k}.webp`).then(img => {
-        this.images[k] = img; this.painter.warm(img); this.kick();
-      }, () => {})));
-      try { this.images.first = await picture("art/first.webp"); } catch (e) { await sharp(); }
-      if (this.images.first) this.sharp = sharp();
-      if (!this.images.first && keys.some(k => !this.images[k])) throw new Error("no pictures");
+      const keys = [...new Set(this.b.stems.map(s => FLOWERS[s.flower].key)), `${this.wrap.key}_back`, `${this.wrap.key}_front`];
+      const get = (k, small) => picture(`art/${small ? "s/" : ""}${k}.webp`).then(img => {
+        (small ? this.small : this.images)[k] = img; this.painter.warm(img); this.kick();
+      });
+      const loose = this.b.scene > 0 && this.b.scene < 5 ? ["petals", "bits"] : ["petals"];
+      const bow = this.bow ? get(this.bow.key) : null;
+      await Promise.all([bow, ...keys.map(k => get(k, true).catch(() => get(k)))]);
+      this.sharp = Promise.all([...keys, ...loose].map(k => get(k).catch(() => {})));
     }
 
     layout() {
       const vw = document.documentElement.clientWidth, vh = window.innerHeight;
       const head = document.querySelector("#gift header").offsetHeight + 22;
-      const foot = $("card").offsetHeight + (PREVIEW ? 24 : 20 + 52 + 20);
-      const tall = SPACE.wrap[1] + SPACE.wrap[3] - this.top;
+      const foot = $("card").offsetHeight + (PREVIEW ? 24 : 36 + $("back").offsetHeight - $("again").offsetHeight);
+      const tall = this.wrap.rect[1] + this.wrap.rect[3] - this.top;
       const wide = (Math.min(vw, 560) - 24) / SPACE.w;
       const s = clamp((vh - head - foot - 22) / tall, Math.min(wide, 236 / tall), Math.min(wide, 1.3));
       const stage = $("stage");
@@ -191,7 +192,7 @@
 
     // Grid for a plain rectangle: cinched towards the ribbon while the paper is loose.
     sheet(key, loose, dy, grow, alpha) {
-      const [x, y, w, h] = SPACE.wrap, pts = new Float32Array(3 * 9 * 2), mid = x + w / 2;
+      const [x, y, w, h] = this.wrap.rect, pts = new Float32Array(3 * 9 * 2), mid = x + w / 2;
       for (let r = 0, o = 0; r <= 8; r++) for (let c = 0; c <= 2; c++) {
         const v = r / 8, flare = 1 + loose * (1 - v) * (1 - v);
         pts[o++] = mid + (c / 2 - .5) * w * grow * flare;
@@ -200,13 +201,19 @@
       return { ...this.source(key), cols: 2, rows: 8, pts, shade: 1, alpha };
     }
 
+    ribbon(size, dy, alpha) {
+      const [x, y, w, h] = this.bow.rect, pts = [], cx = SPACE.tieX, cy = SPACE.tieY;
+      for (const v of [0, 1]) for (const u of [0, 1]) pts.push(cx + (x + u * w - cx) * size, cy + (y + v * h - cy) * (.6 + .4 * size) + dy);
+      return { ...this.source(this.bow.key), cols: 1, rows: 1, pts, shade: 1, alpha };
+    }
+
     addPetals(count, x, y, kinds, burst) {
       for (let i = 0; i < count && this.petals.length < 60; i++) {
         const a = Math.random() * 6.283, v = burst ? 40 + Math.random() * 90 : 0;
         this.petals.push({
           kind: kinds[Math.floor(Math.random() * kinds.length)],
           x: x + (burst ? 0 : (Math.random() - .5) * 460), y: y - (burst ? 0 : Math.random() * 260),
-          vx: Math.cos(a) * v, vy: burst ? Math.sin(a) * v - 70 : 90, size: 9 + Math.random() * 9,
+          vx: Math.cos(a) * v, vy: burst ? Math.sin(a) * v - 70 : 90, size: SIZE[this.b.scene] * (1 + Math.random()),
           spin: Math.random() * 6.283, rate: (Math.random() - .5) * 3.4, flip: Math.random() * 6.283, flap: 2.2 + Math.random() * 2.6, age: 0,
           depth: .75 + Math.random() * .5,
         });
@@ -218,9 +225,9 @@
       for (const p of this.petals) {
         p.age += dt; p.flip += p.flap * dt; p.spin += p.rate * dt;
         p.vx += (Math.sin(p.age * 1.7 + p.flap * 5) * 26 - p.vx) * 1.6 * dt;
-        p.vy += (112 * p.depth + 24 * Math.cos(p.flip * 2) - p.vy) * 1.8 * dt;
+        p.vy += (FALL[this.b.scene] * p.depth + 24 * Math.cos(p.flip * 2) - p.vy) * 1.8 * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
-        p.alpha = Math.min(1, p.age * 5) * clamp((floor - p.y) / 60, 0, 1);
+        p.alpha = (p.kind === STAR ? .55 + .45 * Math.sin(p.age * 3 + p.flap * 9) : 1) * Math.min(1, p.age * 5) * clamp((floor - p.y) / 60, 0, 1);
       }
       this.petals = this.petals.filter(p => p.y < floor);
     }
@@ -231,7 +238,7 @@
       const settle = still ? 1 : part(t, this.tieAt, 520);
       const loose = still ? 0 : .16 * (1 - over(settle, 2.2)), hop = still ? 0 : Math.sin(settle * Math.PI) * -5;
       const dy = (1 - rise) * 46 + hop, grow = mix(.82, 1, rise);
-      items.push(this.sheet("wrap1_back", loose, dy, grow, seen));
+      items.push(this.sheet(`${this.wrap.key}_back`, loose, dy, grow, seen));
       const air = still ? 0 : part(t, this.fanEnd - 300, 900) * clamp((this.wake + 45000 - t) / 4000, 0, 1);
       for (const e of this.stems) {
         const s = e.s, g = still ? 1 : part(t, e.start, 950);
@@ -247,13 +254,56 @@
         meshOf(now, e.pts, 0, mix(.5, 1, wide));
         items.push({ ...this.source(FLOWERS[s.flower].key), cols: COLS, rows: ROWS, pts: e.pts, shade: e.shade, alpha: Math.min(1, g * 25) });
       }
-      items.push(this.sheet("wrap1_front", loose, dy, grow, seen));
-      if (!still && this.images.petals) for (const p of this.petals) {
-        const c = Math.cos(p.spin), n = Math.sin(p.spin), w = p.size * p.depth, h = w * mix(.28, 1, Math.abs(Math.cos(p.flip))), pts = [];
+      items.push(this.sheet(`${this.wrap.key}_front`, loose, dy, grow, seen));
+      const tied = still ? 1 : part(t, this.tieAt + 60, 460);
+      if (this.bow && tied > 0) items.push(this.ribbon(mix(.45, 1, over(tied, 2)), hop, Math.min(1, tied * 6)));
+      for (const f of this.flyers) items.push(...this.butterfly(f, t, still));
+      if (!still) for (const p of this.petals) {
+        const img = p.kind < 10 ? this.images.petals : this.images.bits;
+        if (!img) continue;
+        const c = Math.cos(p.spin), n = Math.sin(p.spin), w = p.size * p.depth, h = w * (p.kind >= SNOW ? 1 : mix(.28, 1, Math.abs(Math.cos(p.flip)))), pts = [];
         for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pts.push(p.x + (u * w * c - v * h * n), p.y + (u * w * n + v * h * c));
-        items.push({ img: this.images.petals, uv: [p.kind / 6, 0, 1 / 6, 1], cols: 1, rows: 1, pts, shade: .9 + .1 * Math.cos(p.flip), alpha: p.alpha });
+        items.push({ img, uv: [p.kind % 10 / 6, 0, 1 / 6, 1], cols: 1, rows: 1, pts, shade: .9 + .1 * Math.cos(p.flip), alpha: p.alpha });
       }
       return items;
+    }
+
+    // Butterflies come in from the side, settle on a flower and fold their wings slowly. A touch sends them round again.
+    makeFlyers() {
+      this.flyers = [];
+      if (this.b.scene !== 2) return;
+      const seats = this.b.stems.filter(isBloom).sort((a, b) => a.y - b.y || a.x - b.x);
+      const chosen = [seats[0], seats[Math.floor(seats.length * .45)], seats[seats.length - 1]].filter((s, i, all) => s && all.indexOf(s) === i);
+      chosen.forEach((s, i) => this.flyers.push({ s, i, from: this.fanEnd - 700 + i * 650, side: i % 2 ? 1 : -1, turn: (i % 2 ? .5 : -.45) + i * .1, size: 30 - i * 3 }));
+    }
+
+    butterfly(f, t, still) {
+      if (!this.images.bits) return [];
+      const g = still ? 1 : part(t, f.from, 3400);
+      if (g <= 0) return [];
+      const away = 1 - (1 - (1 - g) ** 2) ** 1.5, e = this.stems.find(e => e.s === f.s);
+      const x = f.s.x + e.dx + f.side * away * 260 + Math.sin(g * 11 + f.i) * 46 * away, y = f.s.y + e.dy - f.s.size * .04 - Math.sin(g * Math.PI) * 74 + Math.cos(g * 13) * 26 * away;
+      const beat = g < 1 ? Math.abs(Math.cos(t / 62 + f.i)) : still ? .92 : .5 + .5 * Math.abs(Math.cos(t / 900 + f.i));
+      const a = f.turn + Math.sin(g * 9) * .5 * away, c = Math.cos(a), n = Math.sin(a), w = f.size * mix(.25, 1, beat), h = f.size, pts = [];
+      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pts.push(x + u * w * c - v * h * n, y + u * w * n + v * h * c);
+      return [{ img: this.images.bits, uv: [(2 + f.i % 2) / 6, 0, 1 / 6, 1], cols: 1, rows: 1, pts, shade: 1, alpha: Math.min(1, g * 12) }];
+    }
+
+    // What falls through the picture: at the start, and for snow and stars as long as the scene is awake.
+    fall(t, dt, kinds) {
+      const up = -this.css.y / this.css.s - 8, scene = this.b.scene;
+      if (!this.rained && t > 500) {
+        this.rained = true;
+        if (scene === 1) this.addPetals(15, 200, up, HEARTS, false);
+        else if (scene === 3) this.addPetals(26, 200, up, [SNOW], false);
+        else if (scene === 4) this.addPetals(20, 200, up, [STAR], false);
+        else if (scene !== 2) this.addPetals(16, 200, up, kinds, false);
+      }
+      if (!this.burst && t > this.tieAt + 200) {
+        this.burst = true;
+        for (const e of this.stems) if (isBloom(e.s) && e.s.y < 150 && scene !== 2 && scene !== 3) this.addPetals(1, e.s.x, e.s.y - 30, scene === 1 ? HEARTS : scene === 4 ? [STAR] : [petalOf(e.s)], true);
+      }
+      if ((scene === 3 || scene === 4) && t > 2500 && t < this.wake + 38000 && Math.random() < dt * (scene === 3 ? 5 : 3)) this.addPetals(1, 200, up + 130, [scene === 3 ? SNOW : STAR], false);
     }
 
     spring(dt) {
@@ -270,8 +320,8 @@
 
     play() {
       cancelAnimationFrame(this.raf);
-      this.t0 = 0; this.last = 0; this.wake = 0; this.petals = []; this.rained = this.burst = false;
-      const late = [$("card"), $("reply"), $("again")];
+      this.t0 = 0; this.last = 0; this.wake = 0; this.petals = []; this.rained = this.burst = false; this.makeFlyers();
+      const late = [$("card"), $("back")];
       this.still = calm.matches || !this.painter.live;
       if (this.still) {
         this.draw(); late.forEach(e => e.classList.add("in"));
@@ -280,16 +330,12 @@
       }
       late.forEach(e => e.classList.remove("in"));
       window.sceneDone = false;
-      const kinds = [...new Set(this.b.stems.map(s => PETAL[s.flower]))].filter((k, _, all) => k !== 5 || all.length === 1);
+      const kinds = [...new Set(this.b.stems.map(s => petalOf(s)))].filter((k, _, all) => k !== 5 || all.length === 1);
       const frame = now => {
         if (!this.t0) { this.t0 = now; this.last = now; }
         const t = now - this.t0, dt = Math.min((now - this.last) / 1000, .05);
         this.last = now; this.t = t;
-        if (!this.rained && t > 500) { this.rained = true; this.addPetals(16, 200, -this.css.y / this.css.s - 8, kinds, false); }
-        if (!this.burst && t > this.tieAt + 200) {
-          this.burst = true;
-          for (const e of this.stems) if (!FLOWERS[e.s.flower].green && e.s.y < 150) this.addPetals(1, e.s.x, e.s.y - 30, [PETAL[e.s.flower]], true);
-        }
+        this.fall(t, dt, kinds);
         if (t > this.noteAt && !late[0].classList.contains("in")) late.forEach(e => e.classList.add("in"));
         if (t > this.fanEnd + 600) window.sceneDone = true;
         this.movePetals(dt); this.spring(dt);
@@ -307,7 +353,7 @@
 
     // Something changed: redraw a still picture, or wake a scene that went to sleep.
     kick() {
-      if (!this.view || !this.images.first && !this.images.wrap1_front) return;
+      if (!this.view || !this.ready) return;
       if (this.still) this.draw();
       else if (!this.raf && this.frame) { this.wake = this.t || 0; this.last = performance.now(); this.t0 = this.last - (this.t || 0); this.raf = requestAnimationFrame(this.frame); }
     }
@@ -318,7 +364,9 @@
       this.touch = { x, y }; this.wake = this.t || 0;
       if (tapped && this.t > this.fanEnd) {
         const near = this.stems.filter(s => Math.hypot(s.s.x - x, s.s.y - y) < s.s.size * .24).pop();
-        if (near) this.addPetals(5, x, y, [PETAL[near.s.flower]], true);
+        if (near) this.addPetals(5, x, y, this.b.scene === 1 ? HEARTS : [petalOf(near.s)], true);
+        const f = near && this.flyers.find(f => f.s === near.s);
+        if (f && this.t > f.from + 3400) f.from = this.t - 700;
       }
       this.kick();
     }
@@ -353,17 +401,36 @@
     $("signed").hidden = !signed.length;
     $("card").className = b.look;
     $("card").hidden = !b.text.trim();
-    $("card").classList.add("late"); $("reply").classList.add("late"); $("again").classList.add("late");
+    $("card").classList.add("late"); $("back").classList.add("late");
     $("gift").hidden = false;
     gift = new Scene(b);
     window.scene = gift;
     gift.layout();
     try { await gift.load(); } catch (e) { return sorry("pictures"); }
+    gift.ready = true;
     gift.layout();
     gift.play();
     if (document.fonts) document.fonts.ready.then(() => { gift.layout(); if (gift.still) gift.draw(); });
   }
 
+  // The app is for Android. Everyone else still gets something to do.
+  function reply() {
+    const button = $("reply"), line = $("other");
+    if (/Android/i.test(navigator.userAgent)) return;
+    const phone = /iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+    line.hidden = false;
+    line.textContent = "Bouquets are made in an app for Android phones.";
+    if (phone && navigator.share) {
+      line.textContent += " A few words back will mean just as much.";
+      $("reply-text").textContent = "Say thank you";
+      button.removeAttribute("href"); button.setAttribute("role", "button"); button.tabIndex = 0;
+      const send = () => navigator.share({ text: "Thank you for the flowers! They made my day." }).catch(() => {});
+      button.addEventListener("click", send);
+      button.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); send(); } });
+    } else if (phone) button.hidden = true;
+    else $("reply-text").textContent = "See the app on Google Play";
+  }
+  reply();
   if (PREVIEW) document.documentElement.classList.add("preview");
   $("again").addEventListener("click", () => { window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); if (gift) gift.play(); });
   addEventListener("hashchange", () => location.reload());

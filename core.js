@@ -95,14 +95,15 @@ function readBouquet(hash) {
     });
   }
   if (pos > body.length * 8) return { error: "damaged" };
-  if (b.wrap !== 1 || b.ribbon !== 1 || look >= CARDS.length || b.stems.some(s => !Object.hasOwn(FLOWERS, s.flower))) return { error: "newer" };
+  if (!Object.hasOwn(WRAPS, b.wrap) || !Object.hasOwn(RIBBONS, b.ribbon) || look >= CARDS.length || b.stems.some(s => !Object.hasOwn(FLOWERS, s.flower))) return { error: "newer" };
+  // A scene this page does not know plays as falling petals.
   const model = new TextModel(new RangeDecoder(body, (pos + 7) >> 3));
   const read = n => { let s = ""; while (n-- > 0) s += String.fromCodePoint(tidy(model.code(0))); return s; };
   b.to = read(to); b.text = read(text); b.from = read(from); b.look = CARDS[look];
   return { bouquet: b };
 }
 
-const SPACE = { w: 400, h: 380, tieX: 202, tieY: 308, wrap: [127, 208, 152, 175] };
+const SPACE = { w: 400, h: 380, tieX: 202, tieY: 308 };
 const COLS = 8, ROWS = 24, STEPS = 16;
 
 const leanOf = (x, y) => Math.atan2(x - SPACE.tieX, SPACE.tieY - y);

@@ -26,24 +26,26 @@ h1:lang(x-other) { letter-spacing: 0; }
 #note { font: 400 20px/1.35 Outfit, system-ui, sans-serif; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; unicode-bidi: plaintext; }
 #signed { font-size: 14px; font-weight: 500; color: var(--card-muted); margin: 12px 0 0; overflow-wrap: anywhere; }
 #note:empty + #signed { margin-top: 0; }
-#reply { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; margin-top: 20px; padding: 8px 20px; border-radius: 20px; background: var(--primary); color: var(--on-primary); font-size: 17px; font-weight: 600; text-decoration: none; }
+#back { position: relative; z-index: 2; margin-top: 20px; }
+#other { font-size: 14px; color: var(--muted); text-align: center; text-wrap: balance; margin: 0 auto 12px; max-width: 34ch; }
+#reply { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 8px 20px; border-radius: 20px; cursor: pointer; background: var(--primary); color: var(--on-primary); font-size: 17px; font-weight: 600; text-decoration: none; }
 #reply svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #reply:active { filter: brightness(.92); }
-#again { position: relative; z-index: 2; display: block; margin: 4px auto 0; min-height: 48px; padding: 0 20px; border: 0; background: none; color: var(--muted); font: 600 14px Instrument, system-ui, sans-serif; cursor: pointer; }
+#again { display: block; margin: 4px auto 0; min-height: 48px; padding: 0 20px; border: 0; background: none; color: var(--muted); font: 600 14px Instrument, system-ui, sans-serif; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; border-radius: 16px; }
-.preview #reply, .preview #again { display: none; }
+.preview #back { display: none; }
 
 .late { opacity: 0; transform: translateY(26px); }
 .late.in { opacity: 1; transform: none; transition: opacity .45s ease-out, transform .6s cubic-bezier(.2, .9, .3, 1.15); }
-#reply.late.in, #again.late.in { transition-delay: .16s; }
+#back.late.in { transition-delay: .16s; }
 
 #sorry { text-align: center; padding-top: 12vh; }
-#lone { width: 150px; height: 270px; margin: 0 auto 26px; background: url(art/peony.webp) center / contain no-repeat; transform: rotate(9deg); }
+#lone { width: 150px; height: 270px; margin: 0 auto 26px; background: url(art/s/peony.webp) center / contain no-repeat; transform: rotate(9deg); }
 #sorry h1 { font-size: 27px; }
 #sorry p { color: var(--muted); max-width: 30ch; margin: 12px auto 0; }
 .plain { padding: 40px 24px; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
   .late, .late.in { transform: none; transition: opacity .12s linear; }
-  #reply.late.in, #again.late.in { transition-delay: 0s; }
+  #back.late.in { transition-delay: 0s; }
 }
