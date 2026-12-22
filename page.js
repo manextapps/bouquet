@@ -396,7 +396,8 @@
     $("note").textContent = b.text.trim();
     const signed = [];
     if (to) signed.push("To ", name(to));
-    if (from) signed.push(...(to ? ["\u00a0 · \u00a0"] : []), "From ", name(from));
+    // A note that already ends in "Love, Tom" is not signed twice.
+    if (from && !b.text.trim().endsWith(", " + from)) signed.push(...(to ? ["\u00a0 · \u00a0"] : []), "From ", name(from));
     $("signed").replaceChildren(...signed);
     $("signed").hidden = !signed.length;
     $("card").className = b.look;
